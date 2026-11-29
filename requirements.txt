@@ -1,7 +1,8 @@
-pandas
+pandas<3
 plotly
+openpyxl
 glpk
 pip
 pytest
-oemof.solph==0.5.2 
-streamlit==1.41
+oemof.solph==0.5.2
+streamlit==1.64.0

@@ -26,6 +26,8 @@ Adding a page is rather easy. The required steps are as follows.
 2) Ensure that your app is wrapped inside a single `run()` function.
 3) Add a page in the [pages](https://gitlab.ruhr-uni-bochum.de/ee/chair_apps/-/tree/main/pages?ref_type=heads) folder, which imports and executes this function. The existing pages may be used as inspiration.
 
+Note: an app must not call `st.navigation`, since that replaces the navigation of the whole collection. Apps with several sub pages need their own navigation, see `submodules/mcda_seminar/nav.py`.
+
 ## Tests
 
 Unit tests have not been developed everywhere. 

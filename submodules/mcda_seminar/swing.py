@@ -1,0 +1,612 @@
+"""Gemeinsame Bausteine aller Swings: Übersichtskarte, Rangfolge per Drag & Drop und Punktevergabe.
+
+Ein Swing wird über `set_id` identifiziert (z. B. "base_<kategorie_id>" oder "meta_swing").
+Die Punkte liegen in `st.session_state[points_key]` als {unterkategorie_id: int};
+fehlt ein Eintrag, wurden noch keine Punkte vergeben („–“).
+"""
+
+import random
+from functools import partial
+
+import streamlit as st
+
+_CSS = """
+.reference,
+.reveal,
+.sortable,
+.overview {
+  font-family: var(--st-font);
+  color: var(--st-text-color);
+}
+.reference {
+  margin-bottom: 1.25rem;
+}
+.reference .caption {
+  margin-bottom: 0.35rem;
+  font-size: 0.875rem;
+  opacity: 0.7;
+}
+.card.base {
+  display: flex;
+  align-items: stretch;
+  gap: 0.75rem;
+  padding: 0.5rem;
+  border: 1px dashed var(--st-border-color);
+  border-radius: var(--st-base-radius);
+}
+.card.base::before {
+  content: "";
+  min-width: 1.75rem;
+}
+.sortable {
+  list-style: none;
+  counter-reset: rank;
+  margin: 0;
+  padding: 0;
+  font-family: var(--st-font);
+  color: var(--st-text-color);
+}
+.sortable li {
+  counter-increment: rank;
+  display: flex;
+  align-items: stretch;
+  gap: 0.75rem;
+  margin-bottom: 0.75rem;
+  padding: 0.5rem;
+  border: 1px solid var(--st-border-color);
+  border-radius: var(--st-base-radius);
+  background: var(--st-secondary-background-color);
+  cursor: grab;
+  user-select: none;
+}
+.sortable li::before {
+  content: counter(rank) ".";
+  align-self: center;
+  min-width: 1.75rem;
+  font-size: 1.25rem;
+  font-weight: 700;
+  color: var(--st-primary-color);
+}
+.sortable li.dragging {
+  opacity: 0.4;
+}
+.swing {
+  flex: 1;
+  min-width: 0;
+}
+.swing .scroll {
+  overflow-x: auto;
+  overflow-y: hidden;
+}
+.swing table {
+  width: 100%;
+  border-collapse: collapse;
+  background: var(--st-background-color);
+}
+.swing th,
+.swing td {
+  border: 1px solid var(--st-text-color);
+  padding: 0.35rem 0.5rem;
+  text-align: center;
+  min-width: 5rem;
+  hyphens: auto;
+}
+.swing thead th {
+  font-weight: 700;
+  font-style: italic;
+  background: var(--st-secondary-background-color);
+}
+.swing .rowhead {
+  width: 6rem;
+  min-width: 6rem;
+  text-align: left;
+  font-style: italic;
+  font-weight: 400;
+}
+.swing .best {
+  background: #a0cf63;
+  color: #111;
+}
+.swing .worst {
+  background: #b0251a;
+  color: #fff;
+}
+.swing .value {
+  display: block;
+  font-size: 1.1rem;
+  font-weight: 700;
+}
+.swing .unit {
+  font-size: 0.85rem;
+}
+.swing .arrow {
+  font-size: 1.75rem;
+  line-height: 1;
+  color: #999;
+}
+.points {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  align-items: center;
+  gap: 0.35rem;
+  min-width: 5.5rem;
+  padding: 0.25rem 0.5rem;
+  border: 1px solid var(--st-text-color);
+  background: var(--st-background-color);
+}
+.points span {
+  font-size: 0.875rem;
+  font-style: italic;
+}
+.points input {
+  width: 4rem;
+  padding: 0.3rem;
+  border: 1px solid var(--st-border-color);
+  border-radius: var(--st-base-radius);
+  background: var(--st-secondary-background-color);
+  color: var(--st-text-color);
+  font: inherit;
+  font-size: 1.1rem;
+  font-weight: 700;
+  text-align: center;
+  user-select: text;
+}
+.points input::-webkit-outer-spin-button,
+.points input::-webkit-inner-spin-button {
+  -webkit-appearance: none;
+  margin: 0;
+}
+.points input {
+  -moz-appearance: textfield;
+}
+.points input:disabled {
+  border-color: transparent;
+  background: transparent;
+  opacity: 1;
+}
+.optlabel {
+  writing-mode: vertical-rl;
+  transform: rotate(180deg);
+  padding: 0.25rem;
+  border: 1px solid var(--st-text-color);
+  background: var(--st-background-color);
+  font-weight: 700;
+  text-align: center;
+  letter-spacing: 0.05em;
+}
+.swing th .desc {
+  display: block;
+  font-size: 0.8rem;
+  font-weight: 400;
+}
+.swing td.desc {
+  font-size: 0.875rem;
+  font-style: italic;
+}
+/* Noch nicht angeklickte Optionen blass, damit die Reihenfolge nicht suggestiv wirkt */
+.sortable li .swing table {
+  transition: filter 0.2s, opacity 0.2s;
+}
+.sortable li:not(.active) .swing table {
+  filter: saturate(0.25);
+  opacity: 0.5;
+}
+.reveal {
+  margin-bottom: 1rem;
+}
+.reveal button {
+  padding: 0.5rem 1rem;
+  border: 1px solid var(--st-border-color);
+  border-radius: var(--st-button-radius, var(--st-base-radius));
+  background: var(--st-primary-color);
+  color: #fff;
+  font: inherit;
+  font-weight: 600;
+  cursor: pointer;
+}
+.overview .card {
+  display: flex;
+  align-items: stretch;
+  gap: 0.75rem;
+}
+"""
+
+_JS_HELPERS = """
+const el = (tag, className, text) => {
+  const node = document.createElement(tag)
+  if (className) node.className = className
+  if (text !== undefined) node.textContent = text
+  return node
+}
+
+const valueCell = (tag, className, value, unit) => {
+  const cell = el(tag, className)
+  cell.append(el("span", "value", value), el("span", "unit", unit))
+  return cell
+}
+
+// Karte einer Swing-Option: Kriterien als Spalten, Zeilen Best/Worst Case.
+// Das geswingte Kriterium steht grün auf Best Case (Pfeil von Worst Case),
+// alle übrigen rot auf Worst Case.
+const scrollable = (table) => {
+  const scroll = el("div", "scroll")
+  // Scrollbereich nicht per Tab ansteuern, damit Tab direkt zum nächsten Punktefeld springt
+  scroll.tabIndex = -1
+  scroll.append(table)
+  const wrapper = el("div", "swing")
+  wrapper.append(scroll)
+  return wrapper
+}
+
+const swingTable = (criteria, swingId) => {
+  const table = el("table")
+  const head = el("tr")
+  head.append(el("th", "rowhead", "Criterion"))
+  criteria.forEach((c) => {
+    const th = el("th", "", c.name)
+    // Beschreibung als Tooltip, damit die Karten kompakt bleiben
+    if (c.description) th.title = c.description
+    head.append(th)
+  })
+  const best = el("tr")
+  best.append(el("th", "rowhead best", "Best case"))
+  const worst = el("tr")
+  worst.append(el("th", "rowhead worst", "Worst case"))
+  criteria.forEach((c) => {
+    if (c.id === swingId) {
+      best.append(valueCell("td", "best", c.best, c.unit))
+      worst.append(el("td", "arrow", "↑"))
+    } else {
+      best.append(el("td"))
+      worst.append(valueCell("td", "worst", c.worst, c.unit))
+    }
+  })
+  const thead = el("thead")
+  thead.append(head)
+  const tbody = el("tbody")
+  tbody.append(best, worst)
+  table.append(thead, tbody)
+  return scrollable(table)
+}
+
+"""
+
+_SORTABLE = st.components.v2.component(
+    "mcda_seminar_sortable_list",
+    html="""
+<div class="reference" lang="en">
+  <div class="caption">Reference (not ranked)</div>
+  <div class="card base"></div>
+</div>
+<div class="reveal"><button type="button">Show swing options</button></div>
+<ol class="sortable" lang="en" hidden></ol>
+""",
+    css=_CSS,
+    js=_JS_HELPERS + """
+// Punktefeld einer Karte; feste Punkte (Top-Option, Base) sind nicht editierbar
+const pointsBox = (id, fixed, setTriggerValue, setStateValue) => {
+  const box = el("div", "points")
+  const input = el("input")
+  input.type = "number"
+  input.min = 0
+  input.max = 100
+  input.step = 1
+  input.dataset.id = id
+  input.disabled = fixed
+  input.placeholder = "–"
+  // Tastendrücke nicht an die App weiterreichen – deren Tastenkürzel verschlucken sonst die Eingabe
+  input.onkeydown = (e) => {
+    e.stopPropagation()
+    if (e.key === "Enter") input.blur()
+  }
+  // Klick nicht an die App weiterreichen – sie verhindert sonst, dass das Feld den Fokus erhält.
+  // Die Karte währenddessen nicht ziehbar machen, damit man im Feld markieren kann.
+  input.onpointerdown = (e) => {
+    e.stopPropagation()
+    const card = input.closest("li")
+    if (card) {
+      card.draggable = false
+      activate(card, setStateValue)
+    }
+  }
+  input.onkeypress = (e) => e.stopPropagation()
+  input.onkeyup = (e) => e.stopPropagation()
+  input.onchange = () => {
+    // Leeres Feld = noch keine Punkte („–“)
+    if (input.value !== "") {
+      input.value = Math.min(100, Math.max(0, Math.round(Number(input.value) || 0)))
+    }
+    // Immer alle Felder senden: schnell aufeinanderfolgende Änderungen überschreiben sich sonst
+    const all = {}
+    input
+      .getRootNode()
+      .querySelectorAll(".sortable .points input:not(:disabled)")
+      .forEach((field) => (all[field.dataset.id] = field.value === "" ? null : Number(field.value)))
+    setTriggerValue("points", all)
+  }
+  box.append(el("span", "", "Points"), input)
+  return box
+}
+
+// Option angeklickt: kräftige Farben. Als Zustand (nicht als Ereignis) senden, weil beim Ziehen
+// direkt danach die neue Reihenfolge gesendet wird und ein Ereignis dabei verloren ginge.
+const activate = (li, setStateValue) => {
+  if (li.classList.contains("active")) return
+  li.classList.add("active")
+  const ids = [...li.parentElement.querySelectorAll("li.active")].map((node) => node.dataset.id)
+  setStateValue("active", ids)
+}
+
+// Zuletzt aufgebaute Struktur je Instanz – Neuaufbau nur bei Änderung, damit der Fokus erhalten bleibt
+const rendered = new WeakMap()
+
+export default function (component) {
+  const { data, parentElement, setStateValue, setTriggerValue } = component
+  const list = parentElement.querySelector(".sortable")
+  if (!list) return
+
+  const criteria = data?.criteria ?? []
+  const items = data?.items ?? []
+  const signature = JSON.stringify([criteria, items])
+
+  if (rendered.get(parentElement) !== signature) {
+    rendered.set(parentElement, signature)
+    // Base case als feste Referenz über der Liste: alle Kriterien auf Worst Case
+    const base = parentElement.querySelector(".card.base")
+    base?.replaceChildren(
+      swingTable(criteria, null),
+      pointsBox("base", true, setTriggerValue, setStateValue),
+      el("div", "optlabel", "Base")
+    )
+
+    // Bereits aktive Karten beim Neuaufbau (z. B. nach dem Verschieben) aktiv lassen
+    const wasActive = new Set([...list.querySelectorAll("li.active")].map((li) => li.dataset.id))
+    list.replaceChildren(
+      ...items.map((item, i) => {
+        const li = el("li")
+        li.draggable = true
+        li.onpointerdown = () => {
+          li.draggable = true
+          activate(li, setStateValue)
+        }
+        li.dataset.id = item.id
+        if (wasActive.has(item.id)) li.classList.add("active")
+        li.append(
+          swingTable(criteria, item.id),
+          pointsBox(item.id, i === 0, setTriggerValue, setStateValue),
+          el("div", "optlabel", item.label)
+        )
+        return li
+      })
+    )
+  }
+
+  // Optionen erst nach Klick auf den Button zeigen
+  const reveal = parentElement.querySelector(".reveal")
+  const revealed = Boolean(data?.revealed)
+  reveal.hidden = revealed
+  list.hidden = !revealed
+  reveal.querySelector("button").onclick = () => {
+    reveal.hidden = true
+    list.hidden = false
+    setTriggerValue("reveal", true)
+  }
+  const activeIds = new Set(data?.active ?? [])
+  list.querySelectorAll("li").forEach((li) => {
+    if (activeIds.has(li.dataset.id)) li.classList.add("active")
+  })
+
+  // Punkte von Python übernehmen, außer im gerade bearbeiteten Feld
+  const active = parentElement.getRootNode().activeElement
+  parentElement.querySelectorAll(".points input").forEach((input) => {
+    const value = String(data?.points?.[input.dataset.id] ?? "")
+    if (input !== active && input.value !== value) input.value = value
+  })
+
+  const order = () => [...list.children].map((li) => li.dataset.id)
+  // Zieh-Zustand am Element speichern: Ein Rerun während des Ziehens (z. B. weil die Karte
+  // gerade aktiviert wurde) ruft diese Funktion erneut auf und darf ihn nicht zurücksetzen.
+  const drag = (list.dragState ??= { dragged: null, before: null })
+
+  list.ondragstart = (e) => {
+    // Safari kann einen Textknoten als Ziel liefern
+    const target = e.target.nodeType === Node.TEXT_NODE ? e.target.parentElement : e.target
+    drag.dragged = target.closest("li")
+    if (!drag.dragged) return
+    // Auch hier aktivieren: Safari meldet pointerdown auf ziehbaren Elementen nicht immer
+    activate(drag.dragged, setStateValue)
+    drag.before = order().join()
+    drag.dragged.classList.add("dragging")
+    e.dataTransfer.effectAllowed = "move"
+  }
+  list.ondragover = (e) => {
+    if (!drag.dragged) return
+    e.preventDefault()
+    // Gezogenes Element vor das erste Element setzen, dessen Mitte unterhalb des Mauszeigers liegt
+    const next = [...list.querySelectorAll("li:not(.dragging)")].find((li) => {
+      const box = li.getBoundingClientRect()
+      return e.clientY < box.top + box.height / 2
+    })
+    list.insertBefore(drag.dragged, next ?? null)
+  }
+  list.ondrop = (e) => e.preventDefault()
+  list.ondragend = () => {
+    if (!drag.dragged) return
+    drag.dragged.classList.remove("dragging")
+    drag.dragged = null
+    if (order().join() !== drag.before) setTriggerValue("order", order())
+  }
+}
+""",
+)
+
+_OVERVIEW = st.components.v2.component(
+    "mcda_seminar_overview_card",
+    html="""
+<div class="overview" lang="en"><div class="card"></div></div>
+""",
+    css=_CSS,
+    js=_JS_HELPERS + """
+export default function (component) {
+  const { data, parentElement } = component
+  const card = parentElement.querySelector(".card")
+  if (!card) return
+  const criteria = data?.criteria ?? []
+
+  const table = el("table")
+  const head = el("tr")
+  head.append(el("th", "rowhead", "Criterion"))
+  criteria.forEach((c) => head.append(el("th", "", c.name)))
+  const desc = el("tr")
+  desc.append(el("th", "rowhead", "Description"))
+  criteria.forEach((c) => desc.append(el("td", "desc", c.description || "")))
+  const best = el("tr")
+  best.append(el("th", "rowhead best", "Best case"))
+  criteria.forEach((c) => best.append(valueCell("td", "best", c.best, c.unit)))
+  const worst = el("tr")
+  worst.append(el("th", "rowhead worst", "Worst case"))
+  criteria.forEach((c) => worst.append(valueCell("td", "worst", c.worst, c.unit)))
+  const thead = el("thead")
+  thead.append(head)
+  const tbody = el("tbody")
+  tbody.append(desc, best, worst)
+  table.append(thead, tbody)
+
+  card.replaceChildren(scrollable(table), el("div", "optlabel", data?.label ?? ""))
+}
+""",
+)
+
+
+def missing_ranges(rows):
+    """Namen der Kriterien ohne Worst/Best Case."""
+    ranges = st.session_state.get("ranges", {})
+    return [
+        r["name"]
+        for r in rows
+        if ranges.get(r["id"], {}).get("min") is None or ranges.get(r["id"], {}).get("max") is None
+    ]
+
+
+def ranking(set_id, rows, shuffle=False):
+    """Gespeicherte Rangfolge (Kriterium-IDs) – gelöschte Kriterien entfernt, neue hinten angehängt.
+
+    Mit `shuffle` kommen neue Kriterien in zufälliger Reihenfolge dazu, damit die
+    Startreihenfolge der Optionen nichts suggeriert.
+    """
+    ids = [r["id"] for r in rows]
+    saved = [i for i in st.session_state.get("rankings", {}).get(set_id, []) if i in ids]
+    new = [i for i in ids if i not in saved]
+    if shuffle:
+        random.shuffle(new)
+    return saved + new
+
+
+def _option_labels(set_id, order):
+    """{unterkategorie_id: "Option n"} – nummeriert in der (zufälligen) Startreihenfolge, danach fest."""
+    # Struktur: {set_id: [unterkategorie_id, ...]} – Reihenfolge, in der die Optionen zuerst erschienen
+    first_seen = st.session_state.setdefault("option_order", {}).setdefault(set_id, [])
+    first_seen += [cid for cid in order if cid not in first_seen]
+    numbered = [cid for cid in first_seen if cid in order]
+    return {cid: f"Option {i}" for i, cid in enumerate(numbered, start=1)}
+
+
+def _apply_ranking(set_id, order, points_key):
+    """Rangfolge speichern; das wichtigste Kriterium erhält 100 Punkte."""
+    # Struktur: {set_id: [unterkategorie_id, ...]} – wichtigstes Kriterium zuerst
+    rankings = st.session_state.setdefault("rankings", {})
+    old = rankings.get(set_id)
+    if old == order:
+        return
+    rankings[set_id] = order
+    points = st.session_state.setdefault(points_key, {})
+    if old and old[0] != order[0] and points.get(old[0]) == 100:
+        # Bisher wichtigstes Kriterium verliert die automatisch vergebenen 100 Punkte („–“)
+        points.pop(old[0])
+    points[order[0]] = 100
+
+
+def _on_reorder(set_id, key, points_key):
+    order = st.session_state[key].get("order")
+    if order:
+        _apply_ranking(set_id, list(order), points_key)
+
+
+def _on_points(set_id, key, points_key):
+    changed = st.session_state[key].get("points") or {}
+    top = st.session_state.rankings[set_id][0]
+    points = st.session_state.setdefault(points_key, {})
+    for cid, value in changed.items():
+        if cid == top:
+            continue
+        if value is None:
+            points.pop(cid, None)
+        else:
+            points[cid] = min(100, max(0, int(value)))
+
+
+def _on_reveal(set_id):
+    # Struktur: {set_id, ...} – Swings, deren Optionen bereits eingeblendet wurden
+    st.session_state.setdefault("swing_revealed", set()).add(set_id)
+
+
+def _on_active(set_id, key):
+    # Struktur: {set_id: [unterkategorie_id, ...]} – bereits angeklickte Optionen (kräftige Farben)
+    active = st.session_state.setdefault("swing_active", {})
+    active[set_id] = list(st.session_state[key].get("active") or active.get(set_id, []))
+
+
+def _criteria(rows):
+    ranges = st.session_state.get("ranges", {})
+    return [
+        {
+            "id": r["id"],
+            "name": r["name"],
+            "unit": r["unit"],
+            "description": r.get("description", ""),
+            "worst": f"{ranges[r['id']]['min']:g}",
+            "best": f"{ranges[r['id']]['max']:g}",
+        }
+        for r in rows
+    ]
+
+
+def render_overview(set_id, rows, label):
+    """Übersichtskarte: Best und Worst Case aller Kriterien des Swings gegenübergestellt."""
+    _OVERVIEW(key=f"overview_{set_id}", data={"criteria": _criteria(rows), "label": label})
+
+
+def render(set_id, rows, points_key):
+    """Swing-Optionen per Drag & Drop sortieren und auf denselben Karten bepunkten.
+
+    Zuerst ist nur der Base case zu sehen; die Optionen erscheinen per Button und bleiben
+    blass, bis man sie anklickt. Die wichtigste Option hat immer 100 Punkte, die Base-Option immer 0.
+    """
+    _apply_ranking(set_id, ranking(set_id, rows, shuffle=True), points_key)
+    order = st.session_state.rankings[set_id]
+    points = st.session_state[points_key]
+
+    label_by_id = _option_labels(set_id, order)
+    items = [{"id": cid, "label": label_by_id[cid]} for cid in order]
+
+    key = f"swing_{set_id}"
+    _SORTABLE(
+        key=key,
+        data={
+            "items": items,
+            "criteria": _criteria(rows),
+            "points": {"base": 0, **{cid: points[cid] for cid in order if cid in points}, order[0]: 100},
+            "revealed": set_id in st.session_state.get("swing_revealed", set()),
+            "active": st.session_state.get("swing_active", {}).get(set_id, []),
+        },
+        on_order_change=partial(_on_reorder, set_id, key, points_key),
+        on_points_change=partial(_on_points, set_id, key, points_key),
+        on_reveal_change=partial(_on_reveal, set_id),
+        on_active_change=partial(_on_active, set_id, key),
+    )
+
+    # Nur bereits vergebene Punkte vergleichen („–“ auslassen)
+    ranked_points = [points[cid] for cid in order if cid in points]
+    if any(a < b for a, b in zip(ranked_points, ranked_points[1:])):
+        st.warning("The points don't follow your ranking. Adjust the points or the ranking.")
