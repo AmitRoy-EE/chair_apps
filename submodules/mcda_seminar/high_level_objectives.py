@@ -17,7 +17,7 @@ def import_template():
     if file is None:
         return
     try:
-        categories, subcategories, ranges = excel_template.parse(file)
+        hl_objectives, ll_objectives, ranges = excel_template.parse(file)
     except Exception as e:
         st.session_state.template_error = str(e)
         return
@@ -25,29 +25,29 @@ def import_template():
     for key in list(st.session_state):
         if key not in (UPLOAD_KEY, "stakeholder", nav.PAGE_KEY):
             del st.session_state[key]
-    st.session_state.categories = categories
-    st.session_state.subcategories = subcategories
+    st.session_state.high_level_objectives = hl_objectives
+    st.session_state.low_level_objectives = ll_objectives
     st.session_state.ranges = ranges
     st.toast(
-        f"Template loaded: {len(categories)} goals, "
-        f"{sum(len(rows) for rows in subcategories.values())} criteria."
+        f"Template loaded: {len(hl_objectives)} high-level objectives, "
+        f"{sum(len(llos) for llos in ll_objectives.values())} low-level objectives."
     )
 
 
-def add_category():
-    st.session_state.categories.append({"id": new_id(), "name": ""})
+def add_hlo():
+    st.session_state.high_level_objectives.append({"id": new_id(), "name": ""})
 
 
-def remove_category(cat_id):
-    st.session_state.categories = [
-        c for c in st.session_state.categories if c["id"] != cat_id
+def remove_hlo(hlo_id):
+    st.session_state.high_level_objectives = [
+        h for h in st.session_state.high_level_objectives if h["id"] != hlo_id
     ]
-    # Zugehörige Unterkategorien ebenfalls entfernen
-    st.session_state.get("subcategories", {}).pop(cat_id, None)
+    # Zugehörige Low-level objectives ebenfalls entfernen
+    st.session_state.get("low_level_objectives", {}).pop(hlo_id, None)
 
 
 def render():
-    st.title("High Level Goals")
+    st.title("High-Level Objectives")
 
     # Name der befragten Person – erscheint im Excel-Export und im Dateinamen
     st.session_state.stakeholder = st.text_input(
@@ -59,8 +59,9 @@ def render():
 
     with st.expander("Load template from Excel", icon=":material/upload_file:"):
         st.caption(
-            "Columns: High Level Goal | Criterion | Unit | Description | Worst Case | Best Case. "
-            "A header row is optional. Loading a template replaces all current inputs."
+            f"Columns: {' | '.join(excel_template.COLUMNS)}. "
+            "The first row must contain these column names. "
+            "Loading a template replaces all current inputs."
         )
         st.download_button(
             "Download empty template",
@@ -68,37 +69,37 @@ def render():
             file_name="MCDA_template.xlsx",
             mime="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
             icon=":material/download:",
-            help="Excel file with the required columns and a few example rows.",
+            help="Excel file with the required column headers, ready to fill in.",
         )
         st.file_uploader(
             "Excel template", type=["xlsx"], key=UPLOAD_KEY, on_change=import_template
         )
         if error := st.session_state.pop("template_error", None):
             st.error(f"Could not load the template: {error}")
-        elif st.session_state.get(UPLOAD_KEY) is not None and "categories" in st.session_state:
+        elif st.session_state.get(UPLOAD_KEY) is not None and "high_level_objectives" in st.session_state:
             nav.link("overview", "Show overview of the loaded template →", icon=":material/account_tree:")
 
-    if "categories" not in st.session_state:
-        st.session_state.categories = [{"id": new_id(), "name": ""}]
+    if "high_level_objectives" not in st.session_state:
+        st.session_state.high_level_objectives = [{"id": new_id(), "name": ""}]
 
-    st.button("➕ Add High Level Goal", on_click=add_category)
+    st.button("➕ Add High-Level Objective", on_click=add_hlo)
 
-    for i, cat in enumerate(st.session_state.categories):
+    for i, hlo in enumerate(st.session_state.high_level_objectives):
         col_input, col_del = st.columns([8, 1], vertical_alignment="bottom")
-        cat["name"] = col_input.text_input(
-            f"High Level Goal {i + 1}",
-            value=cat["name"],
-            key=f"cat_name_{cat['id']}",
+        hlo["name"] = col_input.text_input(
+            f"High-Level Objective {i + 1}",
+            value=hlo["name"],
+            key=f"hlo_name_{hlo['id']}",
         )
         col_del.button(
             "🗑️",
-            key=f"cat_del_{cat['id']}",
-            on_click=remove_category,
-            args=(cat["id"],),
-            help="Delete Goal",
+            key=f"hlo_del_{hlo['id']}",
+            on_click=remove_hlo,
+            args=(hlo["id"],),
+            help="Delete High-Level Objective",
         )
 
-    if not st.session_state.categories:
-        st.info("No Goals defined yet. Click on „Add High Level Goal“.")
+    if not st.session_state.high_level_objectives:
+        st.info("No high-level objectives defined yet. Click on „Add High-Level Objective“.")
 
     nav.footer()

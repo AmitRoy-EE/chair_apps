@@ -13,66 +13,71 @@ def render():
     if stakeholder := st.session_state.get("stakeholder", "").strip():
         st.markdown(f"**Stakeholder:** {stakeholder}")
     st.caption(
-        "Points from the Base Swing for every criterion and from the Meta Swing for the "
-        "criterion that represents its high level goal. Use them to calculate the weights yourself."
+        "Points from the local weight elicitation for every low-level objective and from the global weight elicitation for the "
+        "low-level objective that represents its high-level objective. Use them to calculate the weights yourself."
     )
 
-    categories = [c for c in st.session_state.get("categories", []) if c["name"].strip()]
+    hl_objectives = [h for h in st.session_state.get("high_level_objectives", []) if h["name"].strip()]
     swing_points = st.session_state.get("swing_points", {})
     meta_points = st.session_state.get("meta_swing_points", {})
-    rows_by_cat = meta_swing.rated_rows_by_cat()
+    llos_by_hlo = meta_swing.rated_llos_by_hlo()
 
-    if not any(rows_by_cat.values()):
-        st.warning("Rate the Base Swing options first")
+    if not any(llos_by_hlo.values()):
+        st.warning("Rate the options in the local weight elicitation first")
         nav.footer()
         st.stop()
 
-    # Kriterium je Oberziel, das im Meta Swing verglichen wurde
-    chosen_by_cat, _ = meta_swing.pick_criteria(1)
+    # Low-level objective je High-level objective, das im Meta Swing verglichen wurde
+    chosen_by_hlo, _ = meta_swing.pick_llos(1)
     if not meta_points:
-        st.warning("No points assigned in the Meta Swing yet.")
+        st.warning("No points assigned in the global weight elicitation yet.")
 
     column_config = {
-        "goal": st.column_config.TextColumn("High Level Goal"),
-        "criterion": st.column_config.TextColumn("Criterion"),
-        "points": st.column_config.NumberColumn("Base Swing Points"),
-        "meta_points": st.column_config.NumberColumn("Meta Swing Points"),
+        "hlo": st.column_config.TextColumn("High-Level Objective"),
+        "llo": st.column_config.TextColumn("Low-Level Objective"),
+        "attribute": st.column_config.TextColumn("Attribute"),
+        "unit": st.column_config.TextColumn("Unit"),
+        "points": st.column_config.NumberColumn("Local Swing Points"),
+        "meta_points": st.column_config.NumberColumn("Global Swing Points"),
     }
 
     tables = []
-    for cat in categories:
-        rows = rows_by_cat[cat["id"]]
-        if not rows:
+    for hlo in hl_objectives:
+        llos = llos_by_hlo[hlo["id"]]
+        if not llos:
             continue
 
-        st.subheader(cat["name"])
+        st.subheader(hlo["name"])
 
-        if not any(swing_points.get(r["id"], 0) for r in rows):
-            st.warning(f"No swing points assigned for „{cat['name']}“ yet.")
+        if not any(swing_points.get(llo["id"], 0) for llo in llos):
+            st.warning(f"No swing points assigned for „{hlo['name']}“ yet.")
             continue
 
-        chosen = chosen_by_cat.get(cat["id"])
+        chosen = chosen_by_hlo.get(hlo["id"])
         table = pd.DataFrame([
             {
-                "goal": cat["name"],
-                "criterion": r["name"],
-                "points": swing_points.get(r["id"], 0),
-                # Meta-Swing-Punkte nur beim Kriterium, das das Oberziel im Meta Swing vertritt
+                "hlo": hlo["name"],
+                "llo": llo["name"],
+                "attribute": llo.get("attribute", ""),
+                "unit": llo.get("unit", ""),
+                "points": swing_points.get(llo["id"], 0),
+                # Meta-Swing-Punkte nur beim Low-level objective, das das High-level objective im Meta Swing vertritt
                 "meta_points": (
-                    meta_points.get(r["id"]) if chosen is not None and r["id"] == chosen["id"] else None
+                    meta_points.get(llo["id"]) if chosen is not None and llo["id"] == chosen["id"] else None
                 ),
             }
-            for r in rows
+            for llo in llos
         ])
         tables.append(table)
 
-        st.dataframe(table.drop(columns="goal"), hide_index=True, column_config=column_config)
+        st.dataframe(table.drop(columns="hlo"), hide_index=True, column_config=column_config)
 
     if tables:
-        # Excel-Export: alle Kriterien in einer Tabelle, Spaltennamen wie in der Anzeige
-        results = pd.concat(tables, ignore_index=True).rename(
-            columns={key: col["label"] for key, col in column_config.items()}
-        )
+        # Excel-Export: alle Low-level objectives in einer Tabelle; Spaltennamen der Ziele wie in der
+        # Excel-Vorlage, die übrigen wie in der Anzeige
+        export_labels = {key: col["label"] for key, col in column_config.items()}
+        export_labels.update(hlo="High_level_objective", llo="Low_level_objective")
+        results = pd.concat(tables, ignore_index=True).rename(columns=export_labels)
         # Stakeholder als erste Spalte, damit sich Exporte mehrerer Personen zusammenführen lassen
         results.insert(0, "Stakeholder", stakeholder)
         buffer = io.BytesIO()

@@ -1,40 +1,40 @@
-"""Einstieg der MCDA-Seminar-App: Seiten je nach angelegten Oberzielen aufbauen und anzeigen."""
+"""Einstieg der MCDA-Seminar-App: Seiten je nach angelegten High-level objectives aufbauen und anzeigen."""
 
 from functools import partial
 
 import streamlit as st
 
-from . import criteria, goals, overview, results, swing_pages, value_range
+from . import high_level_objectives, low_level_objectives, overview, results, swing_pages, value_range
 from .nav import Page
 from . import nav
 
 
 def build_pages():
-    """{Abschnitt: [Seite, ...]} – Base Swing mit eigenen Seiten je Oberziel."""
-    categories = [c for c in st.session_state.get("categories", []) if c["name"].strip()]
-    subcategories = st.session_state.get("subcategories", {})
+    """{Abschnitt: [Seite, ...]} – Local weight elicitation mit eigenen Seiten je High-level objective."""
+    hl_objectives = [h for h in st.session_state.get("high_level_objectives", []) if h["name"].strip()]
+    ll_objectives = st.session_state.get("low_level_objectives", {})
 
     base_pages = []
-    for cat in categories:
-        if not any(r["name"].strip() for r in subcategories.get(cat["id"], [])):
+    for hlo in hl_objectives:
+        if not any(llo["name"].strip() for llo in ll_objectives.get(hlo["id"], [])):
             continue
         base_pages += [
             Page(
-                f"base-swing-{cat['id']}-overview",
-                f"{cat['name']}: Overview",
+                f"base-swing-{hlo['id']}-overview",
+                f"{hlo['name']}: Overview",
                 ":material/table_chart:",
-                partial(swing_pages.base_overview, cat["id"]),
+                partial(swing_pages.base_overview, hlo["id"]),
             ),
             Page(
-                f"base-swing-{cat['id']}",
-                f"{cat['name']}: Swing",
+                f"base-swing-{hlo['id']}",
+                f"{hlo['name']}: Swing",
                 ":material/swap_vert:",
-                partial(swing_pages.base_swing, cat["id"]),
+                partial(swing_pages.base_swing, hlo["id"]),
             ),
         ]
     if not base_pages:
         base_pages = [
-            Page("base-swing", "Base Swing", ":material/swap_vert:", swing_pages.base_placeholder)
+            Page("base-swing", "Local weight elicitation", ":material/swap_vert:", swing_pages.base_placeholder)
         ]
 
     meta_pages = []
@@ -42,13 +42,13 @@ def build_pages():
         meta_pages += [
             Page(
                 f"meta-swing-{rank}-overview",
-                f"{ms['name']}: Overview",
+                f"{ms['nav']}: Overview",
                 ":material/table_chart:",
                 partial(swing_pages.meta_overview, rank),
             ),
             Page(
                 f"meta-swing-{rank}",
-                f"{ms['name']}: Swing",
+                f"{ms['nav']}: Swing",
                 ":material/swap_vert:",
                 partial(swing_pages.meta, rank),
             ),
@@ -56,13 +56,13 @@ def build_pages():
 
     return {
         "Setup": [
-            Page("goals", "High Level Goals", ":material/category:", goals.render),
-            Page("criteria", "Criteria", ":material/list:", criteria.render),
+            Page("high-level-objectives", "High-Level Objectives", ":material/category:", high_level_objectives.render),
+            Page("low-level-objectives", "Low-Level Objectives", ":material/list:", low_level_objectives.render),
             Page("value-range", "Value Range", ":material/straighten:", value_range.render),
             Page("overview", "Overview", ":material/account_tree:", overview.render),
         ],
-        "Base Swing": base_pages,
-        "Meta Swing": meta_pages,
+        "Local weight elicitation": base_pages,
+        "Global weight elicitation": meta_pages,
         "Results": [Page("results", "Results", ":material/balance:", results.render)],
     }
 

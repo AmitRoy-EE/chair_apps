@@ -3,59 +3,58 @@ import streamlit as st
 from . import swing
 
 
-def rated_rows_by_cat():
-    """{kategorie_id: [unterkategorie, ...]} – benannte Kriterien mit Worst/Best Case je benanntem Oberziel."""
-    # Only use goals, criteria and ranges stored by the previous pages.
-    categories = [c for c in st.session_state.get("categories", []) if c["name"].strip()]
-    subcategories = st.session_state.get("subcategories", {})
+def rated_llos_by_hlo():
+    """{hlo_id: [low-level objective, ...]} – benannte Low-level objectives mit Worst/Best Case je benanntem High-level objective."""
+    # Only use high-level objectives, low-level objectives and ranges stored by the previous pages.
+    hl_objectives = [h for h in st.session_state.get("high_level_objectives", []) if h["name"].strip()]
+    ll_objectives = st.session_state.get("low_level_objectives", {})
     ranges = st.session_state.get("ranges", {})
 
-    def has_range(row):
-        rng = ranges.get(row["id"], {})
-        return rng.get("min") is not None and rng.get("max") is not None
+    def has_range(llo):
+        return swing.valid_range(ranges.get(llo["id"]))
 
     return {
-        cat["id"]: [
-            r for r in subcategories.get(cat["id"], [])
-            if r["name"].strip() and has_range(r)
+        hlo["id"]: [
+            llo for llo in ll_objectives.get(hlo["id"], [])
+            if llo["name"].strip() and has_range(llo)
         ]
-        for cat in categories
+        for hlo in hl_objectives
     }
 
 
-def pick_criteria(rank):
-    """Kriterium auf Platz `rank` (1 = meiste Punkte) nach Base-Swing-Punkten je Oberziel.
+def pick_llos(rank):
+    """Low-level objective auf Platz `rank` (1 = meiste Punkte) nach Base-Swing-Punkten je High-level objective.
 
     Bei Punktgleichstand entscheidet das Ranking des Base Swings.
-    Gibt ({kategorie_id: unterkategorie}, [(art, text), ...]) zurück; art ist "warning" oder "info".
+    Gibt ({hlo_id: low-level objective}, [(art, text), ...]) zurück; art ist "warning" oder "info".
     """
-    categories = [c for c in st.session_state.get("categories", []) if c["name"].strip()]
+    hl_objectives = [h for h in st.session_state.get("high_level_objectives", []) if h["name"].strip()]
     swing_points = st.session_state.get("swing_points", {})
-    rows_by_cat = rated_rows_by_cat()
+    llos_by_hlo = rated_llos_by_hlo()
 
-    chosen_by_cat = {}
+    chosen_by_hlo = {}
     notes = []
-    for cat in categories:
-        cat_rows = rows_by_cat[cat["id"]]
-        if not cat_rows:
+    for hlo in hl_objectives:
+        hlo_llos = llos_by_hlo[hlo["id"]]
+        if not hlo_llos:
             continue
-        position = {cid: i for i, cid in enumerate(swing.ranking(f"base_{cat['id']}", cat_rows))}
+        position = {lid: i for i, lid in enumerate(swing.ranking(f"base_{hlo['id']}", hlo_llos))}
         ranked = sorted(
-            cat_rows, key=lambda r: (-swing_points.get(r["id"], 0), position[r["id"]])
+            hlo_llos, key=lambda llo: (-swing_points.get(llo["id"], 0), position[llo["id"]])
         )
         if len(ranked) < rank:
-            notes.append(("warning", f"„{cat['name']}“ has fewer than {rank} criteria."))
+            notes.append(("warning", f"„{hlo['name']}“ has fewer than {rank} low-level objectives."))
             continue
         chosen = ranked[rank - 1]
         chosen_points = swing_points.get(chosen["id"], 0)
         if chosen_points == 0:
-            notes.append(("warning", f"No swing points assigned for „{cat['name']}“ yet."))
+            notes.append(("warning", f"No swing points assigned for „{hlo['name']}“ yet."))
             continue
-        tied = [r["name"] for r in ranked if swing_points.get(r["id"], 0) == chosen_points]
+        tied = [llo["name"] for llo in ranked if swing_points.get(llo["id"], 0) == chosen_points]
         if len(tied) > 1:
             notes.append((
                 "info",
-                f"Tie in „{cat['name']}“ between {', '.join(tied)} — using {chosen['name']} (higher in your ranking).",
+                f"Tie in „{hlo['name']}“ between {', '.join(tied)} — using {chosen['name']} (higher in your ranking).",
             ))
-        chosen_by_cat[cat["id"]] = chosen
-    return chosen_by_cat, notes
+        chosen_by_hlo[hlo["id"]] = chosen
+    return chosen_by_hlo, notes

@@ -1,7 +1,7 @@
 """Gemeinsame Bausteine aller Swings: Übersichtskarte, Rangfolge per Drag & Drop und Punktevergabe.
 
-Ein Swing wird über `set_id` identifiziert (z. B. "base_<kategorie_id>" oder "meta_swing").
-Die Punkte liegen in `st.session_state[points_key]` als {unterkategorie_id: int};
+Ein Swing wird über `set_id` identifiziert (z. B. "base_<hlo_id>" oder "meta_swing").
+Die Punkte liegen in `st.session_state[points_key]` als {llo_id: int};
 fehlt ein Eintrag, wurden noch keine Punkte vergeben („–“).
 """
 
@@ -165,16 +165,6 @@ _CSS = """
   background: transparent;
   opacity: 1;
 }
-.optlabel {
-  writing-mode: vertical-rl;
-  transform: rotate(180deg);
-  padding: 0.25rem;
-  border: 1px solid var(--st-text-color);
-  background: var(--st-background-color);
-  font-weight: 700;
-  text-align: center;
-  letter-spacing: 0.05em;
-}
 .swing th .desc {
   display: block;
   font-size: 0.8rem;
@@ -226,8 +216,8 @@ const valueCell = (tag, className, value, unit) => {
   return cell
 }
 
-// Karte einer Swing-Option: Kriterien als Spalten, Zeilen Best/Worst Case.
-// Das geswingte Kriterium steht grün auf Best Case (Pfeil von Worst Case),
+// Karte einer Swing-Option: Low-level objectives als Spalten, Zeilen Best/Worst Case.
+// Das geswingte Low-level objective steht grün auf Best Case (Pfeil von Worst Case),
 // alle übrigen rot auf Worst Case.
 const scrollable = (table) => {
   const scroll = el("div", "scroll")
@@ -239,11 +229,11 @@ const scrollable = (table) => {
   return wrapper
 }
 
-const swingTable = (criteria, swingId) => {
+const swingTable = (objectives, swingId) => {
   const table = el("table")
   const head = el("tr")
-  head.append(el("th", "rowhead", "Criterion"))
-  criteria.forEach((c) => {
+  head.append(el("th", "rowhead", "Low-level objective"))
+  objectives.forEach((c) => {
     const th = el("th", "", c.name)
     // Beschreibung als Tooltip, damit die Karten kompakt bleiben
     if (c.description) th.title = c.description
@@ -253,7 +243,7 @@ const swingTable = (criteria, swingId) => {
   best.append(el("th", "rowhead best", "Best case"))
   const worst = el("tr")
   worst.append(el("th", "rowhead worst", "Worst case"))
-  criteria.forEach((c) => {
+  objectives.forEach((c) => {
     if (c.id === swingId) {
       best.append(valueCell("td", "best", c.best, c.unit))
       worst.append(el("td", "arrow", "↑"))
@@ -276,15 +266,15 @@ _SORTABLE = st.components.v2.component(
     "mcda_seminar_sortable_list",
     html="""
 <div class="reference" lang="en">
-  <div class="caption">Reference (not ranked)</div>
+  <div class="caption">hypothetical worst alternative</div>
   <div class="card base"></div>
 </div>
-<div class="reveal"><button type="button">Show swing options</button></div>
+<div class="reveal"><button type="button">Show swing cards</button></div>
 <ol class="sortable" lang="en" hidden></ol>
 """,
     css=_CSS,
     js=_JS_HELPERS + """
-// Punktefeld einer Karte; feste Punkte (Top-Option, Base) sind nicht editierbar
+// Punktefeld einer Karte; feste Punkte (Top-Karte, Worst alternative) sind nicht editierbar
 const pointsBox = (id, fixed, setTriggerValue, setStateValue) => {
   const box = el("div", "points")
   const input = el("input")
@@ -346,18 +336,17 @@ export default function (component) {
   const list = parentElement.querySelector(".sortable")
   if (!list) return
 
-  const criteria = data?.criteria ?? []
+  const objectives = data?.objectives ?? []
   const items = data?.items ?? []
-  const signature = JSON.stringify([criteria, items])
+  const signature = JSON.stringify([objectives, items])
 
   if (rendered.get(parentElement) !== signature) {
     rendered.set(parentElement, signature)
-    // Base case als feste Referenz über der Liste: alle Kriterien auf Worst Case
+    // Worst alternative als feste Referenz über der Liste: alle Attribute auf Worst Case
     const base = parentElement.querySelector(".card.base")
     base?.replaceChildren(
-      swingTable(criteria, null),
-      pointsBox("base", true, setTriggerValue, setStateValue),
-      el("div", "optlabel", "Base")
+      swingTable(objectives, null),
+      pointsBox("base", true, setTriggerValue, setStateValue)
     )
 
     // Bereits aktive Karten beim Neuaufbau (z. B. nach dem Verschieben) aktiv lassen
@@ -373,9 +362,8 @@ export default function (component) {
         li.dataset.id = item.id
         if (wasActive.has(item.id)) li.classList.add("active")
         li.append(
-          swingTable(criteria, item.id),
-          pointsBox(item.id, i === 0, setTriggerValue, setStateValue),
-          el("div", "optlabel", item.label)
+          swingTable(objectives, item.id),
+          pointsBox(item.id, i === 0, setTriggerValue, setStateValue)
         )
         return li
       })
@@ -452,50 +440,52 @@ export default function (component) {
   const { data, parentElement } = component
   const card = parentElement.querySelector(".card")
   if (!card) return
-  const criteria = data?.criteria ?? []
+  const objectives = data?.objectives ?? []
 
   const table = el("table")
   const head = el("tr")
-  head.append(el("th", "rowhead", "Criterion"))
-  criteria.forEach((c) => head.append(el("th", "", c.name)))
+  head.append(el("th", "rowhead", "Low-level objective"))
+  objectives.forEach((c) => head.append(el("th", "", c.name)))
   const desc = el("tr")
   desc.append(el("th", "rowhead", "Description"))
-  criteria.forEach((c) => desc.append(el("td", "desc", c.description || "")))
+  objectives.forEach((c) => desc.append(el("td", "desc", c.description || "")))
   const best = el("tr")
   best.append(el("th", "rowhead best", "Best case"))
-  criteria.forEach((c) => best.append(valueCell("td", "best", c.best, c.unit)))
+  objectives.forEach((c) => best.append(valueCell("td", "best", c.best, c.unit)))
   const worst = el("tr")
   worst.append(el("th", "rowhead worst", "Worst case"))
-  criteria.forEach((c) => worst.append(valueCell("td", "worst", c.worst, c.unit)))
+  objectives.forEach((c) => worst.append(valueCell("td", "worst", c.worst, c.unit)))
   const thead = el("thead")
   thead.append(head)
   const tbody = el("tbody")
   tbody.append(desc, best, worst)
   table.append(thead, tbody)
 
-  card.replaceChildren(scrollable(table), el("div", "optlabel", data?.label ?? ""))
+  card.replaceChildren(scrollable(table))
 }
 """,
 )
 
 
-def missing_ranges(rows):
-    """Namen der Kriterien ohne Worst/Best Case."""
+def valid_range(rng):
+    """Worst und Best Case sind gesetzt und verschieden (sonst gibt es keine Verbesserung zu bewerten)."""
+    rng = rng or {}
+    return rng.get("min") is not None and rng.get("max") is not None and rng["min"] != rng["max"]
+
+
+def missing_ranges(llos):
+    """Namen der Low-level objectives ohne gültigen Worst/Best Case (fehlend oder gleich)."""
     ranges = st.session_state.get("ranges", {})
-    return [
-        r["name"]
-        for r in rows
-        if ranges.get(r["id"], {}).get("min") is None or ranges.get(r["id"], {}).get("max") is None
-    ]
+    return [llo["name"] for llo in llos if not valid_range(ranges.get(llo["id"]))]
 
 
-def ranking(set_id, rows, shuffle=False):
-    """Gespeicherte Rangfolge (Kriterium-IDs) – gelöschte Kriterien entfernt, neue hinten angehängt.
+def ranking(set_id, llos, shuffle=False):
+    """Gespeicherte Rangfolge (IDs der Low-level objectives) – gelöschte Low-level objectives entfernt, neue hinten angehängt.
 
-    Mit `shuffle` kommen neue Kriterien in zufälliger Reihenfolge dazu, damit die
+    Mit `shuffle` kommen neue Low-level objectives in zufälliger Reihenfolge dazu, damit die
     Startreihenfolge der Optionen nichts suggeriert.
     """
-    ids = [r["id"] for r in rows]
+    ids = [llo["id"] for llo in llos]
     saved = [i for i in st.session_state.get("rankings", {}).get(set_id, []) if i in ids]
     new = [i for i in ids if i not in saved]
     if shuffle:
@@ -503,18 +493,9 @@ def ranking(set_id, rows, shuffle=False):
     return saved + new
 
 
-def _option_labels(set_id, order):
-    """{unterkategorie_id: "Option n"} – nummeriert in der (zufälligen) Startreihenfolge, danach fest."""
-    # Struktur: {set_id: [unterkategorie_id, ...]} – Reihenfolge, in der die Optionen zuerst erschienen
-    first_seen = st.session_state.setdefault("option_order", {}).setdefault(set_id, [])
-    first_seen += [cid for cid in order if cid not in first_seen]
-    numbered = [cid for cid in first_seen if cid in order]
-    return {cid: f"Option {i}" for i, cid in enumerate(numbered, start=1)}
-
-
 def _apply_ranking(set_id, order, points_key):
-    """Rangfolge speichern; das wichtigste Kriterium erhält 100 Punkte."""
-    # Struktur: {set_id: [unterkategorie_id, ...]} – wichtigstes Kriterium zuerst
+    """Rangfolge speichern; die automatischen 100 Punkte vergibt `_sync_top`."""
+    # Struktur: {set_id: [llo_id, ...]} – wichtigstes Low-level objective zuerst
     rankings = st.session_state.setdefault("rankings", {})
     old = rankings.get(set_id)
     if old == order:
@@ -522,9 +503,25 @@ def _apply_ranking(set_id, order, points_key):
     rankings[set_id] = order
     points = st.session_state.setdefault(points_key, {})
     if old and old[0] != order[0] and points.get(old[0]) == 100:
-        # Bisher wichtigstes Kriterium verliert die automatisch vergebenen 100 Punkte („–“)
+        # Bisher wichtigstes Low-level objective verliert die automatisch vergebenen 100 Punkte („–“)
         points.pop(old[0])
-    points[order[0]] = 100
+
+
+def _sync_top(set_id, points_key):
+    """Die oberste Karte erhält 100 Punkte erst, wenn sie angeklickt bzw. gezogen wurde.
+
+    So stehen in der zufälligen Startreihenfolge noch keine Punkte; erst die bewusste Wahl
+    (Karte nach oben ziehen oder oben liegende Karte anklicken) vergibt die 100 Punkte.
+    Gibt es nur eine Karte, gibt es nichts zu wählen: Sie erhält die 100 Punkte sofort.
+    """
+    order = st.session_state.rankings[set_id]
+    top = order[0]
+    points = st.session_state.setdefault(points_key, {})
+    if len(order) == 1 or top in st.session_state.get("swing_active", {}).get(set_id, []):
+        points[top] = 100
+    else:
+        # Nicht angeklickt heißt auch nie bepunktet (das Punktefeld aktiviert die Karte)
+        points.pop(top, None)
 
 
 def _on_reorder(set_id, key, points_key):
@@ -552,51 +549,52 @@ def _on_reveal(set_id):
 
 
 def _on_active(set_id, key):
-    # Struktur: {set_id: [unterkategorie_id, ...]} – bereits angeklickte Optionen (kräftige Farben)
+    # Struktur: {set_id: [llo_id, ...]} – bereits angeklickte Optionen (kräftige Farben)
     active = st.session_state.setdefault("swing_active", {})
     active[set_id] = list(st.session_state[key].get("active") or active.get(set_id, []))
 
 
-def _criteria(rows):
+def _objective_data(llos):
     ranges = st.session_state.get("ranges", {})
     return [
         {
-            "id": r["id"],
-            "name": r["name"],
-            "unit": r["unit"],
-            "description": r.get("description", ""),
-            "worst": f"{ranges[r['id']]['min']:g}",
-            "best": f"{ranges[r['id']]['max']:g}",
+            "id": llo["id"],
+            "name": llo["name"],
+            "unit": llo["unit"],
+            "description": llo.get("description", ""),
+            "worst": f"{ranges[llo['id']]['min']:g}",
+            "best": f"{ranges[llo['id']]['max']:g}",
         }
-        for r in rows
+        for llo in llos
     ]
 
 
-def render_overview(set_id, rows, label):
-    """Übersichtskarte: Best und Worst Case aller Kriterien des Swings gegenübergestellt."""
-    _OVERVIEW(key=f"overview_{set_id}", data={"criteria": _criteria(rows), "label": label})
+def render_overview(set_id, llos):
+    """Übersichtskarte: Best und Worst Case aller Low-level objectives des Swings gegenübergestellt."""
+    _OVERVIEW(key=f"overview_{set_id}", data={"objectives": _objective_data(llos)})
 
 
-def render(set_id, rows, points_key):
+def render(set_id, llos, points_key):
     """Swing-Optionen per Drag & Drop sortieren und auf denselben Karten bepunkten.
 
-    Zuerst ist nur der Base case zu sehen; die Optionen erscheinen per Button und bleiben
-    blass, bis man sie anklickt. Die wichtigste Option hat immer 100 Punkte, die Base-Option immer 0.
+    Zuerst ist nur die Worst alternative zu sehen; die Karten erscheinen per Button und bleiben
+    blass, bis man sie anklickt. Die oberste Karte hat 100 Punkte, sobald sie angeklickt bzw.
+    nach oben gezogen wurde (bei nur einer Karte sofort); die Worst alternative hat immer 0.
     """
-    _apply_ranking(set_id, ranking(set_id, rows, shuffle=True), points_key)
+    _apply_ranking(set_id, ranking(set_id, llos, shuffle=True), points_key)
+    _sync_top(set_id, points_key)
     order = st.session_state.rankings[set_id]
     points = st.session_state[points_key]
 
-    label_by_id = _option_labels(set_id, order)
-    items = [{"id": cid, "label": label_by_id[cid]} for cid in order]
+    items = [{"id": cid} for cid in order]
 
     key = f"swing_{set_id}"
     _SORTABLE(
         key=key,
         data={
             "items": items,
-            "criteria": _criteria(rows),
-            "points": {"base": 0, **{cid: points[cid] for cid in order if cid in points}, order[0]: 100},
+            "objectives": _objective_data(llos),
+            "points": {"base": 0, **{cid: points[cid] for cid in order if cid in points}},
             "revealed": set_id in st.session_state.get("swing_revealed", set()),
             "active": st.session_state.get("swing_active", {}).get(set_id, []),
         },

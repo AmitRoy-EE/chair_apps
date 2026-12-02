@@ -2,7 +2,7 @@ import streamlit as st
 
 from . import nav
 
-# Spaltenaufteilung: Unterkategorie | Min | Einheit | Max | Einheit
+# Spaltenaufteilung: Low-level objective (Attribut) | Min | Einheit | Max | Einheit
 COLS = [3, 2.5, 2, 2.5, 2]
 
 
@@ -19,55 +19,64 @@ def render():
     </style>
     """)
 
-    # Only use goals and criteria stored by the previous pages.
-    categories = [c for c in st.session_state.get("categories", []) if c["name"].strip()]
-    subcategories = st.session_state.get("subcategories", {})
+    st.caption("Worst and best case of the attribute that measures each low-level objective.")
 
-    rows_by_cat = {
-        cat["id"]: [r for r in subcategories.get(cat["id"], []) if r["name"].strip()]
-        for cat in categories
+    # Only use high-level and low-level objectives stored by the previous pages.
+    hl_objectives = [h for h in st.session_state.get("high_level_objectives", []) if h["name"].strip()]
+    ll_objectives = st.session_state.get("low_level_objectives", {})
+
+    llos_by_hlo = {
+        hlo["id"]: [llo for llo in ll_objectives.get(hlo["id"], []) if llo["name"].strip()]
+        for hlo in hl_objectives
     }
 
-    if not any(rows_by_cat.values()):
-        st.warning("Add Criteria first")
-        nav.link("criteria", "← Back to Criteria")
+    if not any(llos_by_hlo.values()):
+        st.warning("Add Low-Level Objectives first")
+        nav.link("low-level-objectives", "← Back to Low-Level Objectives")
         st.stop()
 
-    # Struktur: {unterkategorie_id: {"min": float | None, "max": float | None}}
+    # Struktur: {llo_id: {"min": float | None, "max": float | None}}
     if "ranges" not in st.session_state:
         st.session_state.ranges = {}
 
-    for cat in categories:
-        rows = rows_by_cat[cat["id"]]
-        if not rows:
+    for hlo in hl_objectives:
+        llos = llos_by_hlo[hlo["id"]]
+        if not llos:
             continue
 
-        st.subheader(cat["name"])
+        st.subheader(hlo["name"])
         with st.container(border=True):
             header = st.columns(COLS)
-            header[0].markdown("**Criterion**")
+            header[0].markdown("**Low-Level Objective** · Attribute")
             header[1].markdown("**Worst Case**")
             header[3].markdown("**Best Case**")
 
-            for row in rows:
-                rng = st.session_state.ranges.setdefault(row["id"], {"min": None, "max": None})
+            for llo in llos:
+                rng = st.session_state.ranges.setdefault(llo["id"], {"min": None, "max": None})
                 col_name, col_min, col_min_unit, col_max, col_max_unit = st.columns(
                     COLS, vertical_alignment="center"
                 )
-                col_name.markdown(row["name"])
+                attribute = llo.get("attribute", "").strip()
+                col_name.markdown(f"{llo['name']}  \n:gray[{attribute}]" if attribute else llo["name"])
                 rng["min"] = col_min.number_input(
-                    f"Minimum {row['name']}",
+                    f"Minimum {llo['name']}",
                     value=rng["min"],
-                    key=f"range_min_{row['id']}",
+                    key=f"range_min_{llo['id']}",
                     label_visibility="collapsed",
                 )
-                col_min_unit.markdown(row["unit"])
+                col_min_unit.markdown(llo["unit"])
                 rng["max"] = col_max.number_input(
-                    f"Maximum {row['name']}",
+                    f"Maximum {llo['name']}",
                     value=rng["max"],
-                    key=f"range_max_{row['id']}",
+                    key=f"range_max_{llo['id']}",
                     label_visibility="collapsed",
                 )
-                col_max_unit.markdown(row["unit"])
+                col_max_unit.markdown(llo["unit"])
+                if rng["min"] is not None and rng["min"] == rng["max"]:
+                    st.error(
+                        f"Worst and best case of „{llo['name']}“ must differ — otherwise there is "
+                        "no improvement to rate.",
+                        icon=":material/error:",
+                    )
 
     nav.footer()

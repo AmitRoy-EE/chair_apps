@@ -1,4 +1,4 @@
-"""Seiten der Swings. Sie werden in app.py je Oberziel bzw. Meta Swing registriert."""
+"""Seiten der Swings. Sie werden in app.py je High-level objective (local) bzw. global registriert."""
 
 import streamlit as st
 
@@ -7,88 +7,118 @@ from . import nav
 from . import swing
 
 CAPTION = (
-    "Start from the base case, where every criterion is at its worst case. Show the swing "
-    "options, click them to look at them closely and drag them with your mouse to rank them: "
-    "the option you would most like to swing from its worst to its best case goes on top and "
-    "automatically gets 100 points, the base case has 0 points. Then give every other option "
-    "points between 0 and 100: how much is its swing worth compared to the top-ranked one?"
+    "Below you see the hypothetical worst alternative, in which every attribute is at its worst "
+    "level (0 points). Click “Show swing cards” to display the hypothetical alternatives in which "
+    "only one attribute is improved from its worst to its best level, while all other attributes "
+    "stay at their worst level. Drag the cards with the mouse into your preferred order: the "
+    "improvement that would be most valuable to you goes on top and automatically receives "
+    "100 points. Finally, give each remaining card points between 0 and 100: how valuable is its "
+    "improvement compared with the top-ranked (100-point) one?"
 )
+# Overview der lokalen Gewichtung (je High-level objective)
 OVERVIEW_CAPTION = (
-    "Best and worst case of every criterion in this swing. Look at the ranges before you "
-    "rank the swing options on the next page."
+    "Overview of the attributes of this high-level objective: what each attribute measures, its "
+    "unit, and its worst and best case. Make sure the attributes and their ranges are clear "
+    "before you rank the improvements on the next page."
+)
+# Overview der globalen Gewichtung (über alle High-level objectives)
+META_OVERVIEW_CAPTION = (
+    "Overview of the attributes compared across all high-level objectives: what each attribute "
+    "measures, its unit, and its worst and best case. Make sure the attributes and their ranges "
+    "are clear before you rank the improvements on the next page."
+)
+# Zusatztext auf beiden Seiten der globalen Gewichtung
+META_CAPTION = (
+    "For each high-level objective, the low-level objective that received 100 points in the "
+    "local weight elicitation is compared here."
 )
 
-# Je Meta Swing: Platz des Kriteriums im Oberziel und Präfix der Session-State-Schlüssel
-# Studierenden-Version: nur ein Meta Swing mit dem jeweils bestbewerteten Kriterium
+# Hinweis, wenn ein Swing nur eine Karte hat (lokal: ein Low-level objective, global: ein High-level objective)
+SINGLE_LOCAL_NOTE = (
+    "„{name}“ has only one low-level objective. Its improvement automatically receives "
+    "100 points, so there is nothing to rank here."
+)
+SINGLE_GLOBAL_NOTE = (
+    "There is only one high-level objective. Its improvement automatically receives "
+    "100 points, so there is nothing to rank here."
+)
+
+# Je globaler Gewichtung (Meta Swing): Platz des Low-level objectives im High-level objective und Präfix der Session-State-Schlüssel
+# Studierenden-Version: nur ein Meta Swing mit dem jeweils bestbewerteten Low-level objective
 META_SWINGS = {
-    1: {"name": "Meta Swing", "prefix": "meta_swing", "place": "most"},
+    # name: Seitentitel, nav: kurzer Name in der Sidebar
+    1: {"name": "Global weight elicitation", "nav": "Global weights", "prefix": "meta_swing"},
 }
 
 
-def _base_rows(cat_id):
-    """(Oberziel, benannte Kriterien) – stoppt die Seite, wenn Worst/Best Case fehlen."""
-    cat = next(c for c in st.session_state.categories if c["id"] == cat_id)
-    rows = [r for r in st.session_state.subcategories.get(cat_id, []) if r["name"].strip()]
-    st.title(f"Base Swing: {cat['name']}")
-    missing = swing.missing_ranges(rows)
+def _base_llos(hlo_id):
+    """(High-level objective, benannte Low-level objectives) – stoppt die Seite, wenn Worst/Best Case fehlen."""
+    hlo = next(h for h in st.session_state.high_level_objectives if h["id"] == hlo_id)
+    llos = [llo for llo in st.session_state.low_level_objectives.get(hlo_id, []) if llo["name"].strip()]
+    st.title(f"Local weight elicitation: {hlo['name']}")
+    missing = swing.missing_ranges(llos)
     if missing:
-        st.warning(f"Missing worst/best case for: {', '.join(missing)}")
+        st.warning(
+            f"Worst and best case are missing or equal for: {', '.join(missing)}. "
+            "Fix them on the Value Range page first."
+        )
         nav.footer()
         st.stop()
-    return cat, rows
+    if len(llos) == 1:
+        st.info(SINGLE_LOCAL_NOTE.format(name=hlo["name"]))
+    return hlo, llos
 
 
-def base_overview(cat_id):
-    cat, rows = _base_rows(cat_id)
+def base_overview(hlo_id):
+    hlo, llos = _base_llos(hlo_id)
     st.subheader("Overview")
     st.caption(OVERVIEW_CAPTION)
-    swing.render_overview(f"base_{cat_id}", rows, cat["name"])
+    swing.render_overview(f"base_{hlo_id}", llos)
     nav.footer()
 
 
-def base_swing(cat_id):
-    _, rows = _base_rows(cat_id)
+def base_swing(hlo_id):
+    _, llos = _base_llos(hlo_id)
     st.subheader("Swing")
     st.caption(CAPTION)
-    swing.render(f"base_{cat_id}", rows, "swing_points")
+    swing.render(f"base_{hlo_id}", llos, "swing_points")
     nav.footer()
 
 
 def base_placeholder():
-    st.title("Base Swing")
-    st.warning("Add Criteria first")
+    st.title("Local weight elicitation")
+    st.warning("Add Low-Level Objectives first")
     nav.footer()
 
 
-def _meta_rows(rank):
+def _meta_llos(rank):
     ms = META_SWINGS[rank]
     st.title(ms["name"])
-    chosen_by_cat, notes = meta_swing.pick_criteria(rank)
+    chosen_by_hlo, notes = meta_swing.pick_llos(rank)
     for kind, text in notes:
         getattr(st, kind)(text)
-    rows = list(chosen_by_cat.values())
-    if not rows:
-        st.warning("Rate the Base Swing options first")
+    llos = list(chosen_by_hlo.values())
+    if not llos:
+        st.warning("Rate the options in the local weight elicitation first")
         nav.footer()
         st.stop()
-    st.caption(
-        f"For each high level goal, the criterion with the {ms['place']} points "
-        "in the Base Swing is compared here."
-    )
-    return ms, rows
+    st.caption(META_CAPTION)
+    if len(llos) == 1:
+        st.info(SINGLE_GLOBAL_NOTE)
+    return ms, llos
 
 
 def meta_overview(rank):
-    ms, rows = _meta_rows(rank)
+    ms, llos = _meta_llos(rank)
     st.subheader("Overview")
-    st.caption(OVERVIEW_CAPTION)
-    swing.render_overview(ms["prefix"], rows, ms["name"])
+    st.caption(META_OVERVIEW_CAPTION)
+    swing.render_overview(ms["prefix"], llos)
     nav.footer()
 
 
 def meta(rank):
-    ms, rows = _meta_rows(rank)
+    ms, llos = _meta_llos(rank)
     st.subheader("Swing")
     st.caption(CAPTION)
-    swing.render(ms["prefix"], rows, f"{ms['prefix']}_points")
+    swing.render(ms["prefix"], llos, f"{ms['prefix']}_points")
     nav.footer()

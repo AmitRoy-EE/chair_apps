@@ -6,10 +6,10 @@ from . import nav
 
 def render():
     st.title("Overview")
-    st.caption("Objective hierarchy of all high level goals and their criteria.")
+    st.caption("Objective hierarchy of all high-level objectives, their low-level objectives and the attributes that measure them.")
 
     if not hierarchy.render():
-        st.warning("Add High Level Goals and Criteria first.")
-        nav.link("goals", "← Back to High Level Goals")
+        st.warning("Add High-Level and Low-Level Objectives first.")
+        nav.link("high-level-objectives", "← Back to High-Level Objectives")
 
     nav.footer()

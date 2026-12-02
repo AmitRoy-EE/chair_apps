@@ -43,7 +43,8 @@ def sidebar(sections):
     with st.sidebar:
         st.subheader("MCDA Seminar")
         for section, pages in sections.items():
-            st.caption(section)
+            # Abschnittsüberschrift (h4): größer als eine Caption, kleiner als der Sidebar-Titel
+            st.markdown(f"#### {section}")
             for page in pages:
                 st.button(
                     page.title,

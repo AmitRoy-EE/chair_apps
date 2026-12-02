@@ -1,8 +1,9 @@
 # MCDA Seminar
 
 Student version of the MCDA app (swing weighting) for the seminar. Students define
-high level goals, criteria and their value ranges, rank and score the options in a
-Base Swing per goal and a Meta Swing across goals, and download the resulting points
+high-level objectives, low-level objectives with the attributes that measure them and
+their value ranges, rank and score the options in a Base Swing per high-level objective
+and a Meta Swing across high-level objectives, and download the resulting points
 as an Excel file to calculate the weights themselves.
 
 Original repository: https://gitlab.ruhr-uni-bochum.de/niedejh7/mcda-app-studis
@@ -21,9 +22,9 @@ Original repository: https://gitlab.ruhr-uni-bochum.de/niedejh7/mcda-app-studis
 
 | File | Content |
 | --- | --- |
-| `app.py` | Builds the sub pages (Base Swing pages per goal) and runs the current one |
+| `app.py` | Builds the sub pages (Base Swing pages per high-level objective) and runs the current one |
 | `nav.py` | Sidebar navigation, back/next links |
-| `goals.py`, `criteria.py`, `value_range.py`, `overview.py` | Setup pages |
+| `high_level_objectives.py`, `low_level_objectives.py`, `value_range.py`, `overview.py` | Setup pages |
 | `swing_pages.py`, `swing.py`, `meta_swing.py` | Base and Meta Swing |
 | `results.py` | Results table and Excel export |
 | `excel_template.py` | Excel template download and import |
