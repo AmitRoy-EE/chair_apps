@@ -1,4 +1,4 @@
-"""Seiten der Swings. Sie werden in app.py je High-level objective (local) bzw. global registriert."""
+"""Seiten der Swings. Sie werden in app.py je High-level objective (local) bzw. für die Branch weights registriert."""
 
 import streamlit as st
 
@@ -21,33 +21,33 @@ OVERVIEW_CAPTION = (
     "unit, and its worst and best case. Make sure the attributes and their ranges are clear "
     "before you rank the improvements on the next page."
 )
-# Overview der globalen Gewichtung (über alle High-level objectives)
+# Overview der Branch-Gewichtung (über alle High-level objectives)
 META_OVERVIEW_CAPTION = (
     "Overview of the attributes compared across all high-level objectives: what each attribute "
     "measures, its unit, and its worst and best case. Make sure the attributes and their ranges "
     "are clear before you rank the improvements on the next page."
 )
-# Zusatztext auf beiden Seiten der globalen Gewichtung
+# Zusatztext auf beiden Seiten der Branch-Gewichtung
 META_CAPTION = (
     "For each high-level objective, the low-level objective that received 100 points in the "
     "local weight elicitation is compared here."
 )
 
-# Hinweis, wenn ein Swing nur eine Karte hat (lokal: ein Low-level objective, global: ein High-level objective)
+# Hinweis, wenn ein Swing nur eine Karte hat (local: ein Low-level objective, branch: ein High-level objective)
 SINGLE_LOCAL_NOTE = (
     "„{name}“ has only one low-level objective. Its improvement automatically receives "
     "100 points, so there is nothing to rank here."
 )
-SINGLE_GLOBAL_NOTE = (
+SINGLE_BRANCH_NOTE = (
     "There is only one high-level objective. Its improvement automatically receives "
     "100 points, so there is nothing to rank here."
 )
 
-# Je globaler Gewichtung (Meta Swing): Platz des Low-level objectives im High-level objective und Präfix der Session-State-Schlüssel
+# Je Branch-Gewichtung (Meta Swing): Platz des Low-level objectives im High-level objective und Präfix der Session-State-Schlüssel
 # Studierenden-Version: nur ein Meta Swing mit dem jeweils bestbewerteten Low-level objective
 META_SWINGS = {
     # name: Seitentitel, nav: kurzer Name in der Sidebar
-    1: {"name": "Global weight elicitation", "nav": "Global weights", "prefix": "meta_swing"},
+    1: {"name": "Branch weight elicitation", "nav": "Branch weights", "prefix": "meta_swing"},
 }
 
 
@@ -104,7 +104,7 @@ def _meta_llos(rank):
         st.stop()
     st.caption(META_CAPTION)
     if len(llos) == 1:
-        st.info(SINGLE_GLOBAL_NOTE)
+        st.info(SINGLE_BRANCH_NOTE)
     return ms, llos
 
 

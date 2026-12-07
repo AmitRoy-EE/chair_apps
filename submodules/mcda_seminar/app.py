@@ -62,7 +62,7 @@ def build_pages():
             Page("overview", "Overview", ":material/account_tree:", overview.render),
         ],
         "Local weight elicitation": base_pages,
-        "Global weight elicitation": meta_pages,
+        "Branch weight elicitation": meta_pages,
         "Results": [Page("results", "Results", ":material/balance:", results.render)],
     }
 

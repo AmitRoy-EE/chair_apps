@@ -13,7 +13,7 @@ def render():
     if stakeholder := st.session_state.get("stakeholder", "").strip():
         st.markdown(f"**Stakeholder:** {stakeholder}")
     st.caption(
-        "Points from the local weight elicitation for every low-level objective and from the global weight elicitation for the "
+        "Points from the local weight elicitation for every low-level objective and from the branch weight elicitation for the "
         "low-level objective that represents its high-level objective. Use them to calculate the weights yourself."
     )
 
@@ -30,7 +30,7 @@ def render():
     # Low-level objective je High-level objective, das im Meta Swing verglichen wurde
     chosen_by_hlo, _ = meta_swing.pick_llos(1)
     if not meta_points:
-        st.warning("No points assigned in the global weight elicitation yet.")
+        st.warning("No points assigned in the branch weight elicitation yet.")
 
     column_config = {
         "hlo": st.column_config.TextColumn("High-Level Objective"),
@@ -38,7 +38,7 @@ def render():
         "attribute": st.column_config.TextColumn("Attribute"),
         "unit": st.column_config.TextColumn("Unit"),
         "points": st.column_config.NumberColumn("Local Swing Points"),
-        "meta_points": st.column_config.NumberColumn("Global Swing Points"),
+        "meta_points": st.column_config.NumberColumn("Branch Swing Points"),
     }
 
     tables = []
